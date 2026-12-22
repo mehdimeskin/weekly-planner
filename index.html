@@ -1431,8 +1431,8 @@ function vSettings(){
   h+=`<h3><b>Backup</b></h3><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn sm" data-bcopy="1">Copy backup</button><button class="btn sm" data-bimp="1">Import pasted backup</button><span id="bMsg" class="note"></span></div><textarea id="bTxt" aria-label="Backup text" style="margin-top:8px"></textarea>`;
   h+=`<h3 id="move"><b>Move your plan to another device</b></h3><div class="movebox"><p class="note"><b>Easiest:</b> tap <b>Copy link for my phone</b>, send the link to yourself (Telegram, email, notes) and open it on your phone. Your plan loads by itself and replaces the plan there.</p>
     <div class="dlgb" style="position:static;background:none"><button class="btn pri" data-lnk="1">Copy link for my phone</button><button class="btn" data-exp="1">Copy my plan as text</button></div>
-    <p class="note">Or paste a copied plan below and tap <b>Load this plan</b>.</p>
-    <textarea id="impT" placeholder="Paste a copied plan here" aria-label="Paste a copied plan"></textarea>
+    <p class="note">If the link opens an old page, or you use the Home Screen icon: open <b>Settings</b> there, paste the link below and tap <b>Load this plan</b>.</p>
+    <textarea id="impT" placeholder="Paste a plan link or copied plan here" aria-label="Paste a copied plan"></textarea>
     <div class="dlgb" style="position:static;background:none"><button class="btn" data-imp="1">Load this plan</button><span class="note" id="impMsg"></span></div></div>`;
   $('view').innerHTML=h;
 }
@@ -1649,7 +1649,8 @@ document.addEventListener('click',async e=>{
   if(d.early){showEarly=!showEarly;render();return}
   if(d.exp){const txt=planText();let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch{}
     if(!ok){$('impT').value=txt;$('impT').select()}showToast(ok?'Plan copied. Paste it on your other device.':'Select the text below and copy it.');return}
-  if(d.imp){if(!ready())return;if(!loadPlan($('impT').value)){$('impMsg').textContent='That text is not a copied plan.';return}$('impT').value='';render();return}
+  if(d.imp){if(!ready())return;let tx=$('impT').value.trim();const lm=/#(plan|p)=([\w-]+)/.exec(tx);if(lm){try{tx=lm[1]==='p'?await unzipLink(lm[2]):unb64u(lm[2])}catch{}}
+    if(!loadPlan(tx)){$('impMsg').textContent='That text is not a copied plan.';return}$('impT').value='';render();return}
   if(d.lnk){let url;try{url=await shortLink()}catch{url=planLink()}let ok=false;try{await navigator.clipboard.writeText(url);ok=true}catch{}
     if(!ok){$('impT').value=url;$('impT').select()}showToast(ok?'Link copied. Send it to your phone and open it.':'Select the link below and copy it.');return}
   if(d.wd!=null){wkDay=+d.wd;render();return}
@@ -1726,12 +1727,12 @@ const SITE='https://mehdimeskin.github.io/weekly-planner/';
 const planText=()=>'WEEKLY-PLANNER-1\n'+EXPORT_MAP(JSON.stringify({cfg,weeks,tasks,ideas}));
 const b64u=t=>{const by=new TextEncoder().encode(t);let s='';for(const c of by)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64u=x=>{const s=atob(x.replace(/-/g,'+').replace(/_/g,'/'));return new TextDecoder().decode(Uint8Array.from(s,c=>c.charCodeAt(0)))};
-function planLink(){return SITE+'#plan='+b64u(planText())}
+function planLink(){return SITE+'?u='+Date.now().toString(36)+'#plan='+b64u(planText())}
 const by64=by=>{let s='';for(const c of by)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const un64=x=>Uint8Array.from(atob(x.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 async function shortLink(){if(typeof CompressionStream!=='function')return planLink();
   const z=new Uint8Array(await new Response(new Blob([new TextEncoder().encode(planText())]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
-  return SITE+'#p='+by64(z)}
+  return SITE+'?u='+Date.now().toString(36)+'#p='+by64(z)}
 async function unzipLink(x){return new TextDecoder().decode(await new Response(new Blob([un64(x)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}
 function loadPlan(txt){let o=null;try{o=JSON.parse(IMPORT_MAP(String(txt).trim().replace(/^WEEKLY-PLANNER-1\s*/,'')))}catch{}
   if(!o||!o.cfg||!o.weeks||!o.tasks)return false;
