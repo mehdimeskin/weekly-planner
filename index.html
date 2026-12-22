@@ -466,6 +466,7 @@ li.early{list-style:none}
       <label class="f">Start time<input id="aStart" type="time" step="900"></label>
       <label class="f">Minutes<input id="aMin" type="number" min="15" step="15"></label>
     </div>
+    <label class="f" id="aIdeaL">Your own idea (optional)<input id="aIdea" placeholder="e.g. Play Secret Hitler with friends" autocomplete="off"></label>
     <div class="dlgb"><button class="btn pri" value="save">Save</button><button class="btn" value="cancel" formnovalidate>Cancel</button><span class="sp"></span><button class="btn" value="del" formnovalidate style="color:var(--bad)">Remove</button></div>
   </form>
 </dialog>
@@ -1613,17 +1614,25 @@ function openAct(key,wid){
   $('aDate').disabled=aEdit.fixed;$('aNote').textContent=aEdit.fixed?'Changes apply to this day only.':'Changes apply to this week only.';
   $('aTtl').textContent=b.name;$('aName').value=b.name.replace(/ \(short\)$/,'');$('aDate').value=aEdit.date;$('aDate').min=wid;$('aDate').max=ymd(addD(wid,6));
   $('aStart').value=String(Math.floor(b.s/60)).padStart(2,'0')+':'+String(b.s%60).padStart(2,'0');$('aMin').value=b.e-b.s;
+  const it=ideaType(srcOf(b.act||key.split('@')[0])),cp=it&&pickFor(key);$('aIdeaL').style.display=it?'':'none';$('aIdea').value=cp&&String(cp.id).startsWith('c')&&cp.own?cp.n:'';
   try{$('adlg').showModal()}catch{$('adlg').setAttribute('open','')}
 }
 $('aForm').addEventListener('submit',e=>{
   const act=e.submitter?.value||'save';if(act==='cancel'||!aEdit||!ready()){aEdit=null;return}
   const {wid,b,date}=aEdit,w=W(wid);snap();
-  if(aEdit.fixed){w.rmov=w.rmov||{};w.rmov[aEdit.key]=act==='del'?{off:true}:{start:$('aStart').value||'09:00',min:Math.max(15,+$('aMin').value||30),name:$('aName').value.trim()};saveWk(wid);aEdit=null;render();return}
+  const ownTxt=act==='del'?'':$('aIdea').value.trim();
+  const setOwn=k=>{if(!ownTxt)return;const aid=k.split('@')[0],ty=ideaType(srcOf(aid));if(!ty)return;const prev=pickFor(k);
+    const KD={movie:'family',recipe:'food',dinner:'any',family:'fam',night:'own',show:'tv',culture:'topic',friends:'meet',game:'own',project:'own',outing:'ns',trail:'ns',pool:'ns',kids:'ns'};
+    let i=ideas.custom.find(x=>x.own&&x.n===ownTxt&&x.t===ty);
+    if(!i){i={id:'c'+uid(),t:ty,k:prev?.k||KD[ty]||'own',n:ownTxt,min:+$('aMin').value||60,io:'in',how:'Your own idea.',need:'',months:null,own:1};ideas.custom.push(i)}
+    ideas.picks[k]=i.id;saveIdeas()};
+  if(aEdit.fixed){setOwn(aEdit.key);w.rmov=w.rmov||{};w.rmov[aEdit.key]=act==='del'?{off:true}:{start:$('aStart').value||'09:00',min:Math.max(15,+$('aMin').value||30),name:$('aName').value.trim()};saveWk(wid);aEdit=null;render();return}
   const old=b.pin?w.pins.find(x=>x.id===b.pin):null;
   if(act==='del'){if(old){w.pins=w.pins.filter(x=>x!==old);w.drops.push({act:b.act,date:old.from})}else w.drops.push({act:b.act,date});}
   else{const nd=$('aDate').value||date;if(nd<wid||nd>ymd(addD(wid,6))){e.preventDefault();$('aDate').focus();return}
     const v={act:b.act,date:nd,start:$('aStart').value||'19:00',min:Math.max(15,+$('aMin').value||60),name:$('aName').value.trim()};
-    if(old)Object.assign(old,v);else w.pins.push({id:uid(),from:date,...v});}
+    let pn=old;if(old)Object.assign(old,v);else{pn={id:uid(),from:date,...v};w.pins.push(pn)}
+    setOwn(pn.act+'@'+pn.date+'@p'+pn.id);}
   saveWk(wid);aEdit=null;render();
 });
 
