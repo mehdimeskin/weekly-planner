@@ -1429,8 +1429,9 @@ function vSettings(){
     <td><input type="time" data-t="acts" data-i="${i}" data-f="to" value="${esc(a.to)}" aria-label="To"></td>
     <td style="white-space:nowrap"><button class="x" data-up="${i}" aria-label="Move up"${i?'':' disabled'}>↑</button><button class="x" data-rm="acts" data-i="${i}" aria-label="Remove">×</button></td></tr>`).join('')}</tbody></table></div><button class="btn sm" data-adda="1" style="margin-top:8px">+ Add activity</button>`;
   h+=`<h3><b>Backup</b></h3><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn sm" data-bcopy="1">Copy backup</button><button class="btn sm" data-bimp="1">Import pasted backup</button><span id="bMsg" class="note"></span></div><textarea id="bTxt" aria-label="Backup text" style="margin-top:8px"></textarea>`;
-  h+=`<h3 id="move"><b>Move your plan to another device</b></h3><div class="movebox"><p class="note">On the device that has your plan, tap <b>Copy my plan</b> and send the text to yourself (Telegram, email, notes). On the other device, paste it below and tap <b>Load this plan</b>. It replaces the plan on that device.</p>
-    <div class="dlgb" style="position:static;background:none"><button class="btn pri" data-exp="1">Copy my plan</button></div>
+  h+=`<h3 id="move"><b>Move your plan to another device</b></h3><div class="movebox"><p class="note"><b>Easiest:</b> tap <b>Copy link for my phone</b>, send the link to yourself (Telegram, email, notes) and open it on your phone. Your plan loads by itself and replaces the plan there.</p>
+    <div class="dlgb" style="position:static;background:none"><button class="btn pri" data-lnk="1">Copy link for my phone</button><button class="btn" data-exp="1">Copy my plan as text</button></div>
+    <p class="note">Or paste a copied plan below and tap <b>Load this plan</b>.</p>
     <textarea id="impT" placeholder="Paste a copied plan here" aria-label="Paste a copied plan"></textarea>
     <div class="dlgb" style="position:static;background:none"><button class="btn" data-imp="1">Load this plan</button><span class="note" id="impMsg"></span></div></div>`;
   $('view').innerHTML=h;
@@ -1646,13 +1647,11 @@ document.addEventListener('click',async e=>{
   if(d.wn!=null){wkDay=null;cur=+d.wn?ymd(addD(cur,+d.wn)):mondayOf(new Date());render();return}
   if(d.tr){showR=!showR;render();return}
   if(d.early){showEarly=!showEarly;render();return}
-  if(d.exp){const txt='WEEKLY-PLANNER-1\n'+EXPORT_MAP(JSON.stringify({cfg,weeks,tasks,ideas}));let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch{}
+  if(d.exp){const txt=planText();let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch{}
     if(!ok){$('impT').value=txt;$('impT').select()}showToast(ok?'Plan copied. Paste it on your other device.':'Select the text below and copy it.');return}
-  if(d.imp){if(!ready())return;let o=null;try{const raw=IMPORT_MAP($('impT').value.trim().replace(/^WEEKLY-PLANNER-1\s*/,''));o=JSON.parse(raw)}catch{}
-    if(!o||!o.cfg||!o.weeks||!o.tasks){$('impMsg').textContent='That text is not a copied plan.';return}
-    snap('Plan loaded');for(const id in tasks)if(!o.tasks[id])save('t-'+id,null);
-    cfg={...clone(DEF),...o.cfg};weeks={};for(const k in o.weeks)weeks[k]=normWk(o.weeks[k]);tasks=o.tasks;ideas={picks:{},hist:{},hidden:[],custom:[],...(o.ideas||{})};
-    saveCfg();for(const k in weeks)saveWk(k);for(const t of Object.values(tasks))saveTask(t);save('ideas',ideas);$('impT').value='';render();return}
+  if(d.imp){if(!ready())return;if(!loadPlan($('impT').value)){$('impMsg').textContent='That text is not a copied plan.';return}$('impT').value='';render();return}
+  if(d.lnk){const url=planLink();let ok=false;try{await navigator.clipboard.writeText(url);ok=true}catch{}
+    if(!ok){$('impT').value=url;$('impT').select()}showToast(ok?'Link copied. Send it to your phone and open it.':'Select the link below and copy it.');return}
   if(d.wd!=null){wkDay=+d.wd;render();return}
   if(d.fab){qaOpen=!qaOpen;render();if(qaOpen)setTimeout(()=>$('qaText').focus(),50);return}
   if(d.tu){undo();hideToast();return}
@@ -1723,13 +1722,27 @@ function ingest(key,data){
   else if(key.startsWith('t-')&&data&&data.id)tasks[data.id]=clone(data);
   else if(key==='ideas')ideas=normIdeas(clone(data));
 }
+const SITE='https://mehdimeskin.github.io/weekly-planner/';
+const planText=()=>'WEEKLY-PLANNER-1\n'+EXPORT_MAP(JSON.stringify({cfg,weeks,tasks,ideas}));
+const b64u=t=>{const by=new TextEncoder().encode(t);let s='';for(const c of by)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64u=x=>{const s=atob(x.replace(/-/g,'+').replace(/_/g,'/'));return new TextDecoder().decode(Uint8Array.from(s,c=>c.charCodeAt(0)))};
+function planLink(){return SITE+'#plan='+b64u(planText())}
+function loadPlan(txt){let o=null;try{o=JSON.parse(IMPORT_MAP(String(txt).trim().replace(/^WEEKLY-PLANNER-1\s*/,'')))}catch{}
+  if(!o||!o.cfg||!o.weeks||!o.tasks)return false;
+  snap('Plan loaded');for(const id in tasks)if(!o.tasks[id])save('t-'+id,null);
+  cfg={...clone(DEF),...o.cfg};weeks={};for(const k in o.weeks)weeks[k]=normWk(o.weeks[k]);tasks=o.tasks;ideas={picks:{},hist:{},hidden:[],custom:[],...(o.ideas||{})};
+  saveCfg();for(const k in weeks)saveWk(k);for(const t of Object.values(tasks))saveTask(t);save('ideas',ideas);return true}
 async function init(){
   render();
   try{db=await withT(Promise.resolve(window.claude?.use?.('db')??null))}catch{db=null}
   if(db){try{const s=await withT(db.collection('planner').get());for(const d of s.docs)ingest(d.id,d.data());mode='db'}catch{db=null}}
   if(!db){mode='local';const o=lsGet();for(const k in o)ingest(k,o[k])}
   for(const wid in weeks){const w=weeks[wid];if(w.tasks&&w.tasks.length){for(const t of w.tasks){const n={id:t.id||uid(),name:t.name,cat:t.cat,h:+t.h||0,date:wid,time:null,done:!!t.done,created:new Date().toISOString()};tasks[n.id]=n;saveTask(n)}w.tasks=[];saveWk(wid)}}
-  status();render();
+  status();
+  const hm=/^#plan=([\w-]+)/.exec(location.hash||'');
+  if(hm){let ok=false;try{ok=loadPlan(unb64u(hm[1]))}catch{}try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+    render();showToast(ok?'Your latest plan is loaded.':'That link did not work. Ask for a new one.');return}
+  render();
 }
 function start(d){if(d&&PAGES.some(p=>p[0]===d.view))view=d.view;if(d&&/^\d{4}-\d\d-\d\d$/.test(d.cur||''))cur=d.cur;init()}
 const hot=window.claude?.hot;
