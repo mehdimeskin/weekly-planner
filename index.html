@@ -1650,7 +1650,7 @@ document.addEventListener('click',async e=>{
   if(d.exp){const txt=planText();let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch{}
     if(!ok){$('impT').value=txt;$('impT').select()}showToast(ok?'Plan copied. Paste it on your other device.':'Select the text below and copy it.');return}
   if(d.imp){if(!ready())return;if(!loadPlan($('impT').value)){$('impMsg').textContent='That text is not a copied plan.';return}$('impT').value='';render();return}
-  if(d.lnk){const url=planLink();let ok=false;try{await navigator.clipboard.writeText(url);ok=true}catch{}
+  if(d.lnk){let url;try{url=await shortLink()}catch{url=planLink()}let ok=false;try{await navigator.clipboard.writeText(url);ok=true}catch{}
     if(!ok){$('impT').value=url;$('impT').select()}showToast(ok?'Link copied. Send it to your phone and open it.':'Select the link below and copy it.');return}
   if(d.wd!=null){wkDay=+d.wd;render();return}
   if(d.fab){qaOpen=!qaOpen;render();if(qaOpen)setTimeout(()=>$('qaText').focus(),50);return}
@@ -1727,6 +1727,12 @@ const planText=()=>'WEEKLY-PLANNER-1\n'+EXPORT_MAP(JSON.stringify({cfg,weeks,tas
 const b64u=t=>{const by=new TextEncoder().encode(t);let s='';for(const c of by)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64u=x=>{const s=atob(x.replace(/-/g,'+').replace(/_/g,'/'));return new TextDecoder().decode(Uint8Array.from(s,c=>c.charCodeAt(0)))};
 function planLink(){return SITE+'#plan='+b64u(planText())}
+const by64=by=>{let s='';for(const c of by)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const un64=x=>Uint8Array.from(atob(x.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function shortLink(){if(typeof CompressionStream!=='function')return planLink();
+  const z=new Uint8Array(await new Response(new Blob([new TextEncoder().encode(planText())]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  return SITE+'#p='+by64(z)}
+async function unzipLink(x){return new TextDecoder().decode(await new Response(new Blob([un64(x)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}
 function loadPlan(txt){let o=null;try{o=JSON.parse(IMPORT_MAP(String(txt).trim().replace(/^WEEKLY-PLANNER-1\s*/,'')))}catch{}
   if(!o||!o.cfg||!o.weeks||!o.tasks)return false;
   snap('Plan loaded');for(const id in tasks)if(!o.tasks[id])save('t-'+id,null);
@@ -1739,8 +1745,8 @@ async function init(){
   if(!db){mode='local';const o=lsGet();for(const k in o)ingest(k,o[k])}
   for(const wid in weeks){const w=weeks[wid];if(w.tasks&&w.tasks.length){for(const t of w.tasks){const n={id:t.id||uid(),name:t.name,cat:t.cat,h:+t.h||0,date:wid,time:null,done:!!t.done,created:new Date().toISOString()};tasks[n.id]=n;saveTask(n)}w.tasks=[];saveWk(wid)}}
   status();
-  const hm=/^#plan=([\w-]+)/.exec(location.hash||'');
-  if(hm){let ok=false;try{ok=loadPlan(unb64u(hm[1]))}catch{}try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  const hm=/^#(plan|p)=([\w-]+)/.exec(location.hash||'');
+  if(hm){let ok=false;try{ok=loadPlan(hm[1]==='p'?await unzipLink(hm[2]):unb64u(hm[2]))}catch{}try{history.replaceState(null,'',location.pathname+location.search)}catch{}
     render();showToast(ok?'Your latest plan is loaded.':'That link did not work. Ask for a new one.');return}
   render();
 }
